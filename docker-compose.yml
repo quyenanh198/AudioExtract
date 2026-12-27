@@ -1,0 +1,45 @@
+services:
+  audioextract:
+    build: .
+    container_name: audioextract
+    restart: unless-stopped
+    # Bind localhost only so unauthenticated API is never exposed to LAN.
+    # Remote traffic enters through Cloudflare Tunnel -> http://audioextract:3000.
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    volumes:
+      - ./data:/data
+    environment:
+      PORT: 3000
+      AUDIOEXTRACT_DATA_DIR: /data
+      MAX_PARALLEL_DOWNLOADS: ${MAX_PARALLEL_DOWNLOADS:-2}
+      KEEP_DAYS: ${KEEP_DAYS:-7}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-2048}
+      DOWNLOAD_TIMEOUT_MS: ${DOWNLOAD_TIMEOUT_MS:-1800000}
+      YTDLP_AUTO_UPDATE: ${YTDLP_AUTO_UPDATE:-1}
+      RATE_LIMIT_HEAVY: ${RATE_LIMIT_HEAVY:-30}
+      MUSIK_URL: ${MUSIK_URL:-}
+    networks:
+      - default
+      - musik
+
+  # Optional Cloudflare Tunnel sidecar. Start with: docker compose --profile tunnel up -d
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: audioextract-cloudflared
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    depends_on:
+      audioextract:
+        condition: service_healthy
+    networks:
+      - default
+
+networks:
+  # External Docker network shared with Musik (create once: docker network create musik).
+  musik:
+    external: true
+    name: ${MUSIK_NETWORK:-musik}

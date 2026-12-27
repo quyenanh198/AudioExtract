@@ -2,10 +2,13 @@
 .github
 .claude
 .agents
+docs
 node_modules
 server/node_modules
+server/*.test.mjs
+src/**/*.test.*
 dist
 data
-src-tauri/target
-src-tauri/binaries
-src-tauri/gen
+.env
+.env.*
+!.env.example
