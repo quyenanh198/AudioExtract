@@ -26,12 +26,10 @@ export interface DownloadHistoryItem {
 }
 
 export interface AppSettings {
-  outputDir: string;
   defaultFormat: string;
   defaultQuality: string;
   theme: 'dark' | 'light' | 'system';
   language: 'vi' | 'en';
-  autoUpdate: boolean;
   concurrentDownloads: number;
   maxRetries: number;
 }
@@ -51,12 +49,29 @@ export interface DownloadAudioParams {
   url: string;
   format: string;
   quality: string;
-  outputDir: string;
+  startTime?: number;
+  endTime?: number;
 }
 
 export interface TrimAudioParams {
+  taskId: string;
   inputPath: string;
+  outputPath: string;
   startTime: number;
   endTime: number;
-  outputPath: string;
+  quality?: string;
+}
+
+export interface ServerFile {
+  path: string;
+  name: string;
+  size: number;
+  updatedAt: string;
+}
+
+export interface UploadedFile {
+  path: string;
+  name: string;
+  size: number;
+  duration: number;
 }
