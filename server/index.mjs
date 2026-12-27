@@ -87,6 +87,23 @@ const resolveYtDlpBin = (dataDir, explicitBin) => {
   return fs.existsSync(systemBin) ? systemBin : 'yt-dlp';
 };
 
+const killProcessTree = (child) => {
+  if (!child) return;
+  if (process.platform !== 'win32' && child.pid) {
+    try {
+      process.kill(-child.pid, 'SIGKILL');
+      return;
+    } catch {
+      /* fall through to direct kill */
+    }
+  }
+  try {
+    child.kill('SIGKILL');
+  } catch {
+    /* already exited */
+  }
+};
+
 export function createApp(opts = {}) {
   const dataDir = path.resolve(opts.dataDir ?? process.env.AUDIOEXTRACT_DATA_DIR ?? './data');
   const outDir = path.join(dataDir, 'out');
@@ -100,8 +117,10 @@ export function createApp(opts = {}) {
   const keepDays = Number(opts.keepDays ?? process.env.KEEP_DAYS ?? 7);
   const maxUploadMb = Number(opts.maxUploadMb ?? process.env.MAX_UPLOAD_MB ?? 2048);
   const maxUploadBytes = maxUploadMb * 1024 * 1024;
+  const infoTimeoutMs = Number(opts.infoTimeoutMs ?? process.env.INFO_TIMEOUT_MS ?? 85_000);
   const downloadTimeoutMs = Number(opts.downloadTimeoutMs ?? process.env.DOWNLOAD_TIMEOUT_MS ?? 30 * 60_000);
   const rateLimitHeavy = Number(opts.rateLimitHeavy ?? process.env.RATE_LIMIT_HEAVY ?? 30);
+  const rateLimitDownload = Number(opts.rateLimitDownload ?? process.env.RATE_LIMIT_DOWNLOAD ?? 120);
   const cookiesFile = path.join(dataDir, 'cookies.txt');
   const musikUrl = String(opts.musikUrl ?? process.env.MUSIK_URL ?? '').replace(/\/$/, '');
   const autoUpdate = opts.autoUpdate ?? process.env.YTDLP_AUTO_UPDATE !== '0';
@@ -145,9 +164,9 @@ export function createApp(opts = {}) {
     const p = req.path;
     if (p === '/api/health') return null;
     if (p.startsWith('/api/upload/chunk/')) return { group: 'chunk', max: 600 };
+    if (p === '/api/download') return { group: 'download', max: rateLimitDownload };
     if (
       p === '/api/info' ||
-      p === '/api/download' ||
       p === '/api/trim' ||
       p === '/api/upload/init' ||
       p.startsWith('/api/upload/complete/')
@@ -200,13 +219,23 @@ export function createApp(opts = {}) {
 
   // ---------- video info ----------
   app.get('/api/info', async (req, res, next) => {
+    const ac = new AbortController();
+    const onClose = () => {
+      if (!res.writableEnded) ac.abort();
+    };
+    req.on('close', onClose);
     try {
       const url = String(req.query.url || '').trim();
       if (!/^https?:\/\//i.test(url)) throw new HttpError(400, 'A http(s) URL is required');
       let stdout;
       try {
-        ({ stdout } = await run(ytdlp, ['-j', '--flat-playlist', '--no-warnings', ...cookieArgs(), url], { timeout: 120_000 }));
+        ({ stdout } = await run(
+          ytdlp,
+          ['-j', '--flat-playlist', '--no-warnings', ...cookieArgs(), url],
+          { timeout: infoTimeoutMs, signal: ac.signal },
+        ));
       } catch (err) {
+        if (ac.signal.aborted && res.writableEnded) return;
         throw new HttpError(502, explain(err.stderr, err.message));
       }
       const videos = [];
@@ -231,7 +260,9 @@ export function createApp(opts = {}) {
       if (videos.length === 0) throw new HttpError(502, 'yt-dlp returned no video info');
       res.json(videos);
     } catch (err) {
-      next(err);
+      if (!res.writableEnded) next(err);
+    } finally {
+      req.off('close', onClose);
     }
   });
 
@@ -240,6 +271,7 @@ export function createApp(opts = {}) {
   const queue = []; // pending jobs
   const known = new Set(); // taskIds accepted (cancelled if removed)
   const results = new Map(); // taskId -> { at, event }
+  const completingUploads = new Set(); // uploadIds already queued/running assembly
 
   const remember = (eventName, event) => {
     results.set(event.taskId, { at: Date.now(), event });
@@ -292,15 +324,18 @@ export function createApp(opts = {}) {
     }
     args.push('-o', path.join(dir, '%(title).150s.%(ext)s'), url);
 
-    const child = spawn(ytdlp, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(ytdlp, args, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
+    });
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill('SIGKILL');
+      killProcessTree(child);
     }, downloadTimeoutMs);
     timer.unref?.();
 
-    running.set(taskId, { kill: () => child.kill('SIGKILL') });
+    running.set(taskId, { kill: () => killProcessTree(child) });
     let errorMsg = '';
     let buf = '';
     child.stdout.on('data', (d) => {
@@ -372,15 +407,18 @@ export function createApp(opts = {}) {
     }
     args.push(out);
 
-    const child = spawn(ffmpeg, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn(ffmpeg, args, {
+      stdio: ['ignore', 'ignore', 'pipe'],
+      detached: process.platform !== 'win32',
+    });
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill('SIGKILL');
+      killProcessTree(child);
     }, downloadTimeoutMs);
     timer.unref?.();
 
-    running.set(taskId, { kill: () => child.kill('SIGKILL') });
+    running.set(taskId, { kill: () => killProcessTree(child) });
     let stderr = '';
     child.stderr.on('data', (d) => {
       stderr += d.toString();
@@ -434,10 +472,12 @@ export function createApp(opts = {}) {
   };
 
   const startUploadCompleteJob = async ({ taskId, uploadId, chunkDir, meta }) => {
-    let cancelled = false;
+    let aborted = false;
+    let activeRs = null;
     running.set(taskId, {
       kill: () => {
-        cancelled = true;
+        aborted = true;
+        activeRs?.destroy(new Error('Cancelled'));
       },
     });
     const destDir = path.join(inDir, uploadId);
@@ -446,23 +486,40 @@ export function createApp(opts = {}) {
       await fsp.mkdir(destDir, { recursive: true });
       const outStream = fs.createWriteStream(destPath);
       await new Promise((resolve, reject) => {
-        outStream.on('error', reject);
+        const fail = (err) => {
+          if (aborted) return;
+          aborted = true;
+          activeRs?.destroy();
+          outStream.destroy();
+          reject(err);
+        };
+        outStream.on('error', fail);
         outStream.on('open', async () => {
           try {
+            let written = 0;
             for (let i = 0; i < meta.totalChunks; i++) {
-              if (cancelled) throw new Error('Cancelled');
+              if (aborted) throw new Error('Cancelled');
               const partPath = path.join(chunkDir, `${i}.part`);
               await new Promise((resPipe, rejPipe) => {
                 const rs = fs.createReadStream(partPath);
+                activeRs = rs;
+                rs.on('data', (chunk) => {
+                  written += chunk.length;
+                  if (written > maxUploadBytes) {
+                    rs.destroy(new HttpError(413, `File exceeds ${maxUploadMb} MB limit`));
+                  }
+                });
                 rs.on('error', rejPipe);
-                rs.on('end', resPipe);
+                rs.on('end', () => {
+                  activeRs = null;
+                  resPipe();
+                });
                 rs.pipe(outStream, { end: false });
               });
             }
-            outStream.end(resolve);
+            if (!aborted) outStream.end(resolve);
           } catch (err) {
-            outStream.destroy();
-            reject(err);
+            fail(err);
           }
         });
       });
@@ -478,6 +535,7 @@ export function createApp(opts = {}) {
       await fsp.rm(chunkDir, { recursive: true, force: true }).catch(() => {});
       remember('upload-finished', { taskId, success: false, error: err.message || 'Upload assembly failed' });
     } finally {
+      completingUploads.delete(uploadId);
       running.delete(taskId);
       known.delete(taskId);
       pump();
@@ -524,9 +582,11 @@ export function createApp(opts = {}) {
       const outName = safeName(path.basename(String(outputPath || 'audio.mp3')));
       const ext = path.extname(outName).slice(1).toLowerCase();
       if (!ext) throw new HttpError(400, 'Output name needs an extension');
-      const s = Number(startTime) || 0;
-      const e = Number(endTime) || 0;
-      if (!Number.isFinite(s) || !Number.isFinite(e) || s < 0) throw new HttpError(400, 'Invalid trim range');
+      const s = startTime === undefined || startTime === '' ? 0 : Number(startTime);
+      const e = endTime === undefined || endTime === '' ? 0 : Number(endTime);
+      if (!Number.isFinite(s) || !Number.isFinite(e) || s < 0 || (e > 0 && e <= s)) {
+        throw new HttpError(400, 'Invalid trim range');
+      }
 
       const q = quality === 'copy' ? 'copy' : quality !== undefined ? String(quality) : undefined;
       if (q && q !== 'copy' && !normalizeBitrate(q)) throw new HttpError(400, 'Invalid quality');
@@ -569,7 +629,10 @@ export function createApp(opts = {}) {
       const chunks = Number(totalChunks);
       if (!Number.isFinite(totalSize) || totalSize <= 0) throw new HttpError(400, 'Valid file "size" is required');
       if (totalSize > maxUploadBytes) throw new HttpError(413, `File exceeds ${maxUploadMb} MB limit`);
-      if (!Number.isInteger(chunks) || chunks < 1 || chunks > 10_000) throw new HttpError(400, 'Invalid "totalChunks"');
+      const expectedChunks = Math.ceil(totalSize / CHUNK_SIZE);
+      if (!Number.isInteger(chunks) || chunks !== expectedChunks) {
+        throw new HttpError(400, 'Invalid "totalChunks"');
+      }
 
       const uploadId = randomUUID();
       const chunkDir = inside(chunksDir, uploadId);
@@ -586,7 +649,7 @@ export function createApp(opts = {}) {
 
   app.put(
     '/api/upload/chunk/:uploadId/:index',
-    express.raw({ type: '*/*', limit: '10mb' }),
+    express.raw({ type: '*/*', limit: '9mb' }),
     async (req, res, next) => {
       try {
         const { uploadId, index } = req.params;
@@ -599,6 +662,7 @@ export function createApp(opts = {}) {
         const meta = JSON.parse(metaRaw);
         if (idx >= meta.totalChunks) throw new HttpError(400, 'Chunk index out of range');
         if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new HttpError(400, 'Empty chunk body');
+        if (req.body.length > CHUNK_SIZE) throw new HttpError(413, 'Chunk exceeds maximum size');
         await fsp.writeFile(path.join(chunkDir, `${idx}.part`), req.body);
         res.status(204).end();
       } catch (err) {
@@ -608,9 +672,14 @@ export function createApp(opts = {}) {
   );
 
   app.post('/api/upload/complete/:uploadId', async (req, res, next) => {
+    let claimed = false;
+    const { uploadId } = req.params;
     try {
-      const { uploadId } = req.params;
       if (!TASK_ID_RE.test(uploadId)) throw new HttpError(400, 'Invalid uploadId');
+      if (completingUploads.has(uploadId)) throw new HttpError(409, 'Upload completion already in progress');
+      completingUploads.add(uploadId);
+      claimed = true;
+
       const chunkDir = inside(chunksDir, uploadId);
       const metaRaw = await fsp.readFile(path.join(chunkDir, 'meta.json'), 'utf8').catch(() => null);
       if (!metaRaw) throw new HttpError(404, 'Upload session not found');
@@ -624,8 +693,10 @@ export function createApp(opts = {}) {
 
       const taskId = randomUUID();
       enqueueJob({ kind: 'upload-complete', taskId, uploadId, chunkDir, meta });
+      claimed = false; // ownership transferred to startUploadCompleteJob finally block
       res.status(202).json({ taskId });
     } catch (err) {
+      if (claimed) completingUploads.delete(uploadId);
       next(err);
     }
   });
@@ -686,6 +757,8 @@ export function createApp(opts = {}) {
       const { path: rel, name } = req.body ?? {};
       if (typeof rel !== 'string' || !rel) throw new HttpError(400, '"path" is required');
       const abs = inside(outDir, rel);
+      const taskDir = path.relative(outDir, abs).split(path.sep)[0];
+      if (running.has(taskDir)) throw new HttpError(409, 'Task is still running');
       if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) throw new HttpError(404, 'File not found');
       const ext = path.extname(abs);
       let base = safeName(String(name ?? '').trim());
@@ -710,6 +783,8 @@ export function createApp(opts = {}) {
       const abs = inside(outDir, rel);
       const dir = path.dirname(abs);
       if (dir === outDir) throw new HttpError(400, 'Invalid path');
+      const taskDir = path.relative(outDir, abs).split(path.sep)[0];
+      if (running.has(taskDir)) throw new HttpError(409, 'Task is still running');
       await fsp.rm(dir, { recursive: true, force: true });
       res.status(204).end();
     } catch (err) {

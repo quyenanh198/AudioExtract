@@ -31,7 +31,8 @@
     "format": "Format",
     "quality": "Quality",
     "estimatedSize": "Estimated size: {{size}}",
-    "playlistTrimDisabled": "Trim is unavailable for playlists."
+    "playlistTrimDisabled": "Trim is unavailable for playlists.",
+    "invalidTrimRange": "End time must be greater than start time."
   },
   "trimmer": {
     "title": "Trim Audio",

@@ -120,4 +120,93 @@ describe('src/api/client', () => {
     });
     expect(res).toEqual({ outputPath: 'trim-1/out.mp3', fileSize: 555 });
   });
+
+  it('recreates EventSource if previous instance is CLOSED', async () => {
+    const created: TrackedEventSource[] = [];
+    class TrackedEventSource extends FakeEventSource {
+      static CLOSED = 2;
+      readyState = 1;
+      constructor(url: string) {
+        super(url);
+        created.push(this);
+      }
+    }
+    vi.stubGlobal('EventSource', TrackedEventSource);
+
+    const { api } = await import('./client');
+    const unsub1 = api.subscribe({ onProgress: () => {}, onFinished: () => {}, onError: () => {} });
+    expect(created).toHaveLength(1);
+    created[0].readyState = 2;
+
+    const unsub2 = api.subscribe({ onProgress: () => {}, onFinished: () => {}, onError: () => {} });
+    expect(created).toHaveLength(2);
+    unsub1();
+    unsub2();
+  });
+
+  it('does not double-fire onFinished when SSE settles while poll is in flight', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolvePoll!: (res: Response) => void;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) => {
+          if (url === '/api/download') {
+            return Promise.resolve(
+              new Response(JSON.stringify({ taskId: 'dl-race', queued: 0 }), {
+                status: 202,
+                headers: { 'content-type': 'application/json' },
+              }),
+            );
+          }
+          if (url === '/api/tasks/dl-race') {
+            return new Promise<Response>((resolve) => {
+              resolvePoll = resolve;
+            });
+          }
+          throw new Error(`Unexpected fetch: ${url}`);
+        }),
+      );
+
+      const { api } = await import('./client');
+      const onFinished = vi.fn();
+      const unsub = api.subscribe({ onProgress: () => {}, onFinished, onError: () => {} });
+
+      const promise = api.startDownload({
+        taskId: 'dl-race',
+        url: 'https://example.com/v',
+        format: 'mp3',
+        quality: '192K',
+      });
+
+      // Trigger the 10s fallback poll so fetch(/api/tasks/dl-race) is in flight.
+      await vi.advanceTimersByTimeAsync(10_000);
+      // SSE finishes the task while the poll request is still pending.
+      FakeEventSource.instance?.emit('download-finished', {
+        taskId: 'dl-race',
+        success: true,
+        outputPath: 'dl-race/a.mp3',
+        fileSize: 100,
+      });
+      await promise;
+
+      // Now the stale in-flight poll resolves.
+      resolvePoll(
+        new Response(
+          JSON.stringify({
+            status: 'finished',
+            event: { taskId: 'dl-race', success: true, outputPath: 'dl-race/a.mp3', fileSize: 100 },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(onFinished).toHaveBeenCalledTimes(1);
+      unsub();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

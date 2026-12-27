@@ -31,7 +31,8 @@
     "format": "Định dạng",
     "quality": "Chất lượng",
     "estimatedSize": "Dung lượng ước tính: {{size}}",
-    "playlistTrimDisabled": "Không hỗ trợ cắt khi tải playlist."
+    "playlistTrimDisabled": "Không hỗ trợ cắt khi tải playlist.",
+    "invalidTrimRange": "Thời điểm kết thúc phải lớn hơn thời điểm bắt đầu."
   },
   "trimmer": {
     "title": "Cắt âm thanh",

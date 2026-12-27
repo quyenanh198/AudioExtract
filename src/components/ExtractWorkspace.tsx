@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FiAlertCircle, FiCheck, FiDownload, FiEdit2, FiSave, FiX } from 'react-icons/fi';
 import { api } from '../api/client';
@@ -45,6 +45,16 @@ export const ExtractWorkspace: React.FC = () => {
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [batchTaskIds, setBatchTaskIds] = useState<string[] | null>(null);
   const [retryRound, setRetryRound] = useState(0);
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearResetTimer = () => {
+    if (resetTimerRef.current !== null) {
+      clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearResetTimer(), []);
 
   useEffect(() => {
     setSelectedFormat(settings.defaultFormat.toUpperCase());
@@ -63,6 +73,7 @@ export const ExtractWorkspace: React.FC = () => {
     currentTask?.status === 'completed' && currentTask.outputPath ? api.downloadUrl(currentTask.outputPath) : null;
 
   const handleUrlSubmit = async (url: string) => {
+    clearResetTimer();
     setCurrentUrl(url);
     setLocalFilePath(null);
     setIsLoadingInfo(true);
@@ -86,6 +97,7 @@ export const ExtractWorkspace: React.FC = () => {
   };
 
   const handleFileSelected = (file: UploadedFile) => {
+    clearResetTimer();
     setLocalFilePath(file.path);
     setCurrentUrl('');
     setPlaylistItems(null);
@@ -104,6 +116,7 @@ export const ExtractWorkspace: React.FC = () => {
   };
 
   const handleReset = () => {
+    clearResetTimer();
     setVideoInfo(null);
     setPlaylistItems(null);
     setCurrentUrl('');
@@ -120,11 +133,17 @@ export const ExtractWorkspace: React.FC = () => {
 
   const handleExtractAudio = async () => {
     if (!videoInfo || (!currentUrl && !localFilePath)) return;
+    clearResetTimer();
+
+    if (!isPlaylist && !useFullTrack && endTime <= startTime) {
+      setErrorMsg(t('options.invalidTrimRange'));
+      return;
+    }
+    setErrorMsg(null);
 
     const format = selectedFormat.toLowerCase();
     const ytQuality = `${selectedQuality}K`;
-    const trimRange =
-      !isPlaylist && !useFullTrack && endTime > startTime ? { startTime, endTime } : undefined;
+    const trimRange = !isPlaylist && !useFullTrack ? { startTime, endTime } : undefined;
 
     if (currentUrl) {
       if (isPlaylist && playlistItems) {
@@ -176,7 +195,12 @@ export const ExtractWorkspace: React.FC = () => {
           pending = pending.filter((i) => tasks.find((task) => task.id === taskIds[i])?.status !== 'completed');
         }
 
-        if (pending.length === 0) setTimeout(handleReset, 2000);
+        if (pending.length === 0) {
+          resetTimerRef.current = setTimeout(() => {
+            resetTimerRef.current = null;
+            handleReset();
+          }, 2000);
+        }
         return;
       }
 
@@ -255,18 +279,16 @@ export const ExtractWorkspace: React.FC = () => {
     <div className="extract-grid">
       <div className="left-panel">
         {!videoInfo && (
-          <>
-            <URLInput
-              onUrlSubmit={handleUrlSubmit}
-              onFileSelected={handleFileSelected}
-              isLoading={isLoadingInfo}
-            />
-            {errorMsg && (
-              <div className="error-banner glass-panel">
-                <FiAlertCircle /> {errorMsg}
-              </div>
-            )}
-          </>
+          <URLInput
+            onUrlSubmit={handleUrlSubmit}
+            onFileSelected={handleFileSelected}
+            isLoading={isLoadingInfo}
+          />
+        )}
+        {errorMsg && (
+          <div className="error-banner glass-panel" role="alert">
+            <FiAlertCircle /> {errorMsg}
+          </div>
         )}
 
         {videoInfo && (

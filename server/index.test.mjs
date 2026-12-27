@@ -168,10 +168,14 @@ console.log('123.45');
     const badChunk = await fetch(`${baseUrl}/api/upload/chunk/..%2Fevil/0`, { method: 'PUT' });
     assert.ok(badChunk.status === 400 || badChunk.status === 404);
 
+    const part0 = Buffer.alloc(8 * 1024 * 1024, 'a');
+    const part1 = Buffer.from('world');
+    const totalSize = part0.length + part1.length;
+
     const initRes = await fetch(`${baseUrl}/api/upload/init`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'sample.mp3', size: 10, totalChunks: 2 }),
+      body: JSON.stringify({ name: 'sample.mp3', size: totalSize, totalChunks: 2 }),
     });
     assert.equal(initRes.status, 201);
     const { uploadId, chunkSize } = await initRes.json();
@@ -181,7 +185,7 @@ console.log('123.45');
     const c0 = await fetch(`${baseUrl}/api/upload/chunk/${uploadId}/0`, {
       method: 'PUT',
       headers: { 'content-type': 'application/octet-stream' },
-      body: Buffer.from('hello'),
+      body: part0,
     });
     assert.equal(c0.status, 204);
 
@@ -192,7 +196,7 @@ console.log('123.45');
     const c1 = await fetch(`${baseUrl}/api/upload/chunk/${uploadId}/1`, {
       method: 'PUT',
       headers: { 'content-type': 'application/octet-stream' },
-      body: Buffer.from('world'),
+      body: part1,
     });
     assert.equal(c1.status, 204);
 
@@ -202,10 +206,11 @@ console.log('123.45');
     const event = await waitForTask(baseUrl, taskId);
     assert.equal(event.success, true);
     assert.equal(event.name, 'sample.mp3');
-    assert.equal(event.size, 10);
+    assert.equal(event.size, totalSize);
     assert.equal(event.duration, 123.45);
-    const saved = await fs.readFile(path.join(tmpDir, 'data', 'in', event.path), 'utf8');
-    assert.equal(saved, 'helloworld');
+    const saved = await fs.readFile(path.join(tmpDir, 'data', 'in', event.path));
+    assert.equal(saved.length, totalSize);
+    assert.equal(saved.subarray(saved.length - 5).toString('utf8'), 'world');
   });
 
   test('async POST /api/trim honors lossy bitrate and lossless stream copy', async () => {
@@ -327,5 +332,122 @@ console.log('123.45');
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ taskId: 'active-dir' }),
     });
+  });
+
+  test('GET /api/info aborts on infoTimeoutMs and returns 502', async () => {
+    await startTestServer({
+      infoTimeoutMs: 150,
+      ytdlpBin: await makeStubBin(
+        binDir,
+        'yt-dlp-slow-info',
+        `setTimeout(() => process.exit(0), 5000);`,
+      ),
+    });
+    const started = Date.now();
+    const res = await fetch(`${baseUrl}/api/info?url=https://example.com/slow`);
+    const elapsed = Date.now() - started;
+    assert.equal(res.status, 502);
+    assert.ok(elapsed < 1500, `Expected info timeout well under 1500ms, got ${elapsed}ms`);
+  });
+
+  test('POST /api/upload/init rejects inflated totalChunks and duplicate complete returns 409', async () => {
+    await startTestServer();
+    const inflated = await fetch(`${baseUrl}/api/upload/init`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'tiny.mp3', size: 10, totalChunks: 5 }),
+    });
+    assert.equal(inflated.status, 400);
+
+    const initRes = await fetch(`${baseUrl}/api/upload/init`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'dup.mp3', size: 5, totalChunks: 1 }),
+    });
+    const { uploadId } = await initRes.json();
+    await fetch(`${baseUrl}/api/upload/chunk/${uploadId}/0`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: Buffer.from('hello'),
+    });
+    const [c1, c2] = await Promise.all([
+      fetch(`${baseUrl}/api/upload/complete/${uploadId}`, { method: 'POST' }),
+      fetch(`${baseUrl}/api/upload/complete/${uploadId}`, { method: 'POST' }),
+    ]);
+    const statuses = [c1.status, c2.status].sort();
+    assert.deepEqual(statuses, [202, 409]);
+  });
+
+  test('DELETE /api/files/:rel and POST /api/files/rename return 409 for active running task', async () => {
+    await startTestServer({ downloadTimeoutMs: 5000 });
+    const outFile = path.join(tmpDir, 'data', 'out', 'active-op', 'track.mp3');
+    await fs.mkdir(path.dirname(outFile), { recursive: true });
+    await fs.writeFile(outFile, 'x');
+
+    await fetch(`${baseUrl}/api/download`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        taskId: 'active-op',
+        url: 'https://hang.example/video',
+        format: 'mp3',
+        quality: '128K',
+      }),
+    });
+    await new Promise((r) => setTimeout(r, 100));
+
+    const delRes = await fetch(`${baseUrl}/api/files/active-op/track.mp3`, { method: 'DELETE' });
+    assert.equal(delRes.status, 409);
+    const renRes = await fetch(`${baseUrl}/api/files/rename`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: 'active-op/track.mp3', name: 'newname' }),
+    });
+    assert.equal(renRes.status, 409);
+
+    await fetch(`${baseUrl}/api/cancel`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ taskId: 'active-op' }),
+    });
+  });
+
+  test('POST /api/trim rejects non-numeric and reversed trim ranges with 400', async () => {
+    await startTestServer();
+    const inSub = path.join(tmpDir, 'data', 'in', 'u2');
+    await fs.mkdir(inSub, { recursive: true });
+    await fs.writeFile(path.join(inSub, 'src.mp3'), 'x');
+
+    const badNum = await fetch(`${baseUrl}/api/trim`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ taskId: 't-bad-1', inputPath: 'u2/src.mp3', outputPath: 'out.mp3', startTime: 'abc', endTime: 10 }),
+    });
+    assert.equal(badNum.status, 400);
+
+    const reversed = await fetch(`${baseUrl}/api/trim`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ taskId: 't-bad-2', inputPath: 'u2/src.mp3', outputPath: 'out.mp3', startTime: 20, endTime: 10 }),
+    });
+    assert.equal(reversed.status, 400);
+  });
+
+  test('POST /api/download uses its own rate limit bucket separate from rateLimitHeavy', async () => {
+    await startTestServer({ rateLimitHeavy: 1 });
+    const d1 = await fetch(`${baseUrl}/api/download`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ taskId: 'rl-1', url: 'https://example.com/1', format: 'mp3', quality: '128K' }),
+    });
+    const d2 = await fetch(`${baseUrl}/api/download`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ taskId: 'rl-2', url: 'https://example.com/2', format: 'mp3', quality: '128K' }),
+    });
+    assert.equal(d1.status, 202);
+    assert.equal(d2.status, 202);
+    await waitForTask(baseUrl, 'rl-1');
+    await waitForTask(baseUrl, 'rl-2');
   });
 });

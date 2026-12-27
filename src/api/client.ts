@@ -95,53 +95,80 @@ const settleUpload = (event: UploadFinished) => {
   }
 };
 
+const CLOSED_STATE = 2;
+
+const safeParse = <T>(raw: string): T | null => {
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+};
+
 const ensureSource = () => {
-  if (source) return source;
-  source = new EventSource('/api/events');
-  source.addEventListener('download-progress', (e) => {
-    const { taskId, progress } = JSON.parse((e as MessageEvent).data);
-    subscribers.forEach((h) => h.onProgress(taskId, progress));
+  if (source && source.readyState !== CLOSED_STATE) return source;
+  const es = new EventSource('/api/events');
+  source = es;
+  es.addEventListener('error', () => {
+    if (source === es && es.readyState === CLOSED_STATE) source = null;
   });
-  source.addEventListener('download-finished', (e) => {
-    const event: DownloadFinished = JSON.parse((e as MessageEvent).data);
+  es.addEventListener('download-progress', (e) => {
+    const data = safeParse<{ taskId: string; progress: DownloadProgress }>((e as MessageEvent).data);
+    if (data) subscribers.forEach((h) => h.onProgress(data.taskId, data.progress));
+  });
+  es.addEventListener('download-finished', (e) => {
+    const event = safeParse<DownloadFinished>((e as MessageEvent).data);
+    if (!event) return;
     subscribers.forEach((h) => h.onFinished(event));
     settleDownload(event);
   });
-  source.addEventListener('download-error', (e) => {
-    const { taskId, error } = JSON.parse((e as MessageEvent).data);
-    subscribers.forEach((h) => h.onError(taskId, error));
+  es.addEventListener('download-error', (e) => {
+    const data = safeParse<{ taskId: string; error: string }>((e as MessageEvent).data);
+    if (data) subscribers.forEach((h) => h.onError(data.taskId, data.error));
   });
-  source.addEventListener('upload-finished', (e) => {
-    const event: UploadFinished = JSON.parse((e as MessageEvent).data);
-    settleUpload(event);
+  es.addEventListener('upload-finished', (e) => {
+    const event = safeParse<UploadFinished>((e as MessageEvent).data);
+    if (event) settleUpload(event);
   });
-  return source;
+  return es;
 };
 
-/** Fallback poll in case SSE disconnects during a long job. */
+/** Fallback poll in case SSE disconnects during a long job. Returns stop(). */
 const pollUntilFinished = <T extends { taskId: string; success: boolean; error?: string }>(
   taskId: string,
-  signal: { done: boolean },
   onDone: (event: T) => void,
 ) => {
+  let done = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const stop = () => {
+    done = true;
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
   const tick = async () => {
-    if (signal.done) return;
+    if (done) return;
     try {
       const task = await request<{ status: string; event?: T }>(`/api/tasks/${encodeURIComponent(taskId)}`);
+      if (done) return;
       if (task.status === 'finished' && task.event) {
+        stop();
         onDone(task.event);
         return;
       }
       if (task.status === 'unknown') {
+        stop();
         onDone({ taskId, success: false, error: 'Task vanished on the server' } as T);
         return;
       }
     } catch {
       /* server temporarily unreachable; retry on next tick */
     }
-    if (!signal.done) setTimeout(tick, 10_000);
+    if (!done) timer = setTimeout(tick, 10_000);
   };
-  setTimeout(tick, 10_000);
+  timer = setTimeout(tick, 10_000);
+  return stop;
 };
 
 const DEFAULT_CHUNK_SIZE = 8 * 1024 * 1024;
@@ -158,13 +185,12 @@ export const api = {
       downloadWaiters.delete(params.taskId);
       throw err;
     }
-    const signal = { done: false };
-    pollUntilFinished<DownloadFinished>(params.taskId, signal, (ev) => {
+    const stopPoll = pollUntilFinished<DownloadFinished>(params.taskId, (ev) => {
       subscribers.forEach((h) => h.onFinished(ev));
       settleDownload(ev);
     });
     const event = await finished;
-    signal.done = true;
+    stopPoll();
     if (!event.success) throw new Error(event.error || 'Download failed');
   },
 
@@ -182,13 +208,12 @@ export const api = {
       downloadWaiters.delete(params.taskId);
       throw err;
     }
-    const signal = { done: false };
-    pollUntilFinished<DownloadFinished>(params.taskId, signal, (ev) => {
+    const stopPoll = pollUntilFinished<DownloadFinished>(params.taskId, (ev) => {
       subscribers.forEach((h) => h.onFinished(ev));
       settleDownload(ev);
     });
     const event = await finished;
-    signal.done = true;
+    stopPoll();
     if (!event.success || !event.outputPath) throw new Error(event.error || 'Trim failed');
     return { outputPath: event.outputPath, fileSize: event.fileSize ?? 0 };
   },
@@ -220,10 +245,9 @@ export const api = {
     );
 
     const finished = new Promise<UploadFinished>((resolve) => uploadWaiters.set(taskId, resolve));
-    const signal = { done: false };
-    pollUntilFinished<UploadFinished>(taskId, signal, settleUpload);
+    const stopPoll = pollUntilFinished<UploadFinished>(taskId, settleUpload);
     const event = await finished;
-    signal.done = true;
+    stopPoll();
     if (!event.success || !event.path || !event.name) {
       throw new Error(event.error || 'Upload failed');
     }
