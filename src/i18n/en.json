@@ -1,74 +1,109 @@
 {
   "header": {
     "title": "AudioExtract",
-    "subtitle": "Extract high-quality audio from videos"
+    "subtitle": "Extract high-quality audio from videos",
+    "toggleTheme": "Toggle theme"
+  },
+  "nav": {
+    "home": "Extract",
+    "history": "Library",
+    "settings": "Settings"
   },
   "urlInput": {
-    "placeholder": "Paste video URL here...",
-    "paste": "Paste",
+    "dropTitle": "Drop video or audio file here",
+    "dropSubtitle": "Supports MP4, MOV, MKV, MP3, WAV, FLAC, Opus, and more.",
+    "placeholder": "Or paste YouTube, Facebook, TikTok link...",
+    "paste": "Paste link",
     "invalid": "Invalid URL",
     "fetching": "Fetching info...",
-    "uploading": "Uploading...",
+    "uploading": "Uploading {{percent}}%...",
     "browse": "Browse Files"
   },
-  "videoInfo": {
-    "duration": "Duration",
-    "uploader": "Uploader",
-    "platform": "Platform"
+  "queue": {
+    "title": "Items in Queue ({{count}})",
+    "queued": "Queued",
+    "done": "Done",
+    "failed": "Failed",
+    "localFile": "Local file"
   },
-  "formatPicker": {
-    "title": "Output Format",
+  "options": {
+    "title": "Extraction Options",
+    "format": "Format",
     "quality": "Quality",
-    "format": "Format"
+    "estimatedSize": "Estimated size: {{size}}",
+    "playlistTrimDisabled": "Trim is unavailable for playlists."
   },
   "trimmer": {
     "title": "Trim Audio",
-    "start": "Start",
-    "end": "End",
+    "start": "Start (seconds)",
+    "end": "End (seconds)",
     "useFullTrack": "Use full track",
     "preview": "Preview"
   },
+  "preview": {
+    "title": "Preview: Extracted Audio",
+    "loop": "Loop playback",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "speed": "Playback speed"
+  },
   "download": {
-    "start": "Download",
+    "start": "Extract Audio",
     "cancel": "Cancel",
-    "progress": "Progress",
-    "speed": "Speed",
-    "eta": "ETA",
-    "completed": "Completed",
-    "error": "Error",
-    "queue": "Queued"
+    "progress": "Extraction Progress",
+    "playlistProgress": "Playlist Progress",
+    "retryStatus": "Retry {{round}}/{{max}}",
+    "downloadingList": "Downloading: {{titles}}",
+    "extractingTarget": "Extracting: {{title}}",
+    "processing": "Processing... {{percent}}%",
+    "extracting": "Extracting audio...",
+    "queued": "Queued...",
+    "completed": "Done!",
+    "error": "Error!",
+    "meta": "Format: {{format}} • Quality: {{quality}} kbps",
+    "fetchError": "Failed to fetch info: {{error}}"
   },
   "history": {
-    "title": "Download History",
-    "empty": "No history yet",
-    "openFile": "Open File",
-    "openFolder": "Open Folder",
+    "title": "Library",
+    "empty": "No files found on server.",
+    "openFile": "Play in new tab",
     "delete": "Delete",
     "clear": "Clear All",
+    "clearConfirm": "Delete all finished files on the server?",
     "download": "Download",
     "rename": "Rename",
-    "renamePrompt": "New name"
+    "renamePrompt": "New name",
+    "syncError": "Failed to load files from server: {{error}}"
   },
   "settings": {
     "title": "Settings",
-    "outputDir": "Output Directory",
+    "storageTitle": "Server Storage",
     "defaultFormat": "Default Format",
     "defaultQuality": "Default Quality",
     "theme": "Theme",
     "language": "Language",
-    "autoUpdate": "Auto Update",
     "concurrent": "Concurrent Downloads",
     "maxRetries": "Max Retries (playlist)",
-    "browse": "Browse",
-    "serverStorage": "Files are kept on the server for 7 days — download them from the Library."
+    "serverStorage": "Files are kept on the server for {{days}} days — download them from the Library.",
+    "qualityBest": "Best (320 kbps)",
+    "qualityHigh": "High (192 kbps)",
+    "qualityStandard": "Standard (128 kbps)",
+    "qualityLow": "Low (64 kbps)",
+    "themeDark": "Dark",
+    "themeLight": "Light",
+    "themeSystem": "System"
   },
   "common": {
     "loading": "Loading...",
     "error": "Error",
     "success": "Success",
     "cancel": "Cancel",
-    "save": "Save",
+    "save": "Save Changes",
+    "saved": "Saved!",
+    "clear": "Clear",
     "close": "Close",
+    "search": "Search...",
+    "extract": "Extract",
     "newExtraction": "New extraction"
   },
   "musik": {

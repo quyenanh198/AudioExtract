@@ -1,30 +1,46 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSettings } from '../hooks/useSettings';
-import { FiFolder, FiSave, FiCheck } from 'react-icons/fi';
+import { FiCheck, FiSave } from 'react-icons/fi';
+import { api } from '../api/client';
+import { useSettingsStore } from '../store/settingsStore';
+import type { AppSettings } from '../types';
+import { SUPPORTED_FORMATS } from '../utils/constants';
 import { CookiesSettings } from './CookiesSettings';
 import './SettingsPanel.css';
 
-const SUPPORTED_FORMATS = ['MP3', 'FLAC', 'WAV', 'M4A', 'Opus', 'AAC'];
-const QUALITY_PRESETS = ['Best', 'High', 'Standard', 'Low'];
+const QUALITY_OPTIONS: Array<{ value: string; labelKey: string }> = [
+  { value: '320', labelKey: 'settings.qualityBest' },
+  { value: '192', labelKey: 'settings.qualityHigh' },
+  { value: '128', labelKey: 'settings.qualityStandard' },
+  { value: '64', labelKey: 'settings.qualityLow' },
+];
+
+const THEMES: Array<{ value: AppSettings['theme']; labelKey: string }> = [
+  { value: 'dark', labelKey: 'settings.themeDark' },
+  { value: 'light', labelKey: 'settings.themeLight' },
+  { value: 'system', labelKey: 'settings.themeSystem' },
+];
 
 export const SettingsPanel: React.FC = () => {
   const { t } = useTranslation();
-  const { settings, updateSettings, selectOutputDir, canChooseOutputDir } = useSettings();
-  const [localSettings, setLocalSettings] = useState(settings);
+  const settings = useSettingsStore((s) => s.settings);
+  const updateSettings = useSettingsStore((s) => s.updateSettings);
+  const [localSettings, setLocalSettings] = useState<AppSettings>(settings);
   const [isSaved, setIsSaved] = useState(false);
+  const [keepDays, setKeepDays] = useState(7);
 
   useEffect(() => {
     setLocalSettings(settings);
   }, [settings]);
 
-  const handleBrowse = async () => {
-    try {
-      await selectOutputDir();
-    } catch (e) {
-      console.error(e);
-    }
-  };
+  useEffect(() => {
+    api
+      .serverStatus()
+      .then((status) => {
+        if (typeof status.keepDays === 'number' && status.keepDays > 0) setKeepDays(status.keepDays);
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSave = () => {
     updateSettings(localSettings);
@@ -32,136 +48,141 @@ export const SettingsPanel: React.FC = () => {
     setTimeout(() => setIsSaved(false), 2000);
   };
 
+  const handleLanguageClick = (language: AppSettings['language']) => {
+    setLocalSettings((prev) => ({ ...prev, language }));
+    updateSettings({ language });
+  };
+
+  const handleThemeClick = (theme: AppSettings['theme']) => {
+    setLocalSettings((prev) => ({ ...prev, theme }));
+    updateSettings({ theme });
+  };
+
   return (
     <div className="settings-panel glass-panel">
-      <h3>{t('settings.title', 'Settings')}</h3>
-      
+      <h3>{t('settings.title')}</h3>
+
       <div className="settings-form">
-        {canChooseOutputDir ? (
-          <div className="form-group">
-            <label>{t('settings.outputDir', 'Output Directory')}</label>
-            <div className="input-with-button">
-              <input 
-                type="text" 
-                className="input-field" 
-                value={localSettings.outputDir}
-                onChange={(e) => setLocalSettings({...localSettings, outputDir: e.target.value})}
-              />
-              <button className="btn-secondary" onClick={handleBrowse}>
-                <FiFolder /> {t('settings.browse', 'Browse')}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="form-group">
-            <label>{t('settings.outputDir', 'Output Directory')}</label>
-            <p className="settings-hint">{t('settings.serverStorage', 'Files are kept on the server for 7 days — download them from the Library.')}</p>
-          </div>
-        )}
+        <div className="form-group">
+          <label>{t('settings.storageTitle')}</label>
+          <p className="settings-hint">{t('settings.serverStorage', { days: keepDays })}</p>
+        </div>
 
         <div className="form-row">
           <div className="form-group">
-            <label>{t('settings.defaultFormat', 'Default Format')}</label>
-            <select 
+            <label htmlFor="default-format">{t('settings.defaultFormat')}</label>
+            <select
+              id="default-format"
               className="input-field select-field"
               value={localSettings.defaultFormat}
-              onChange={(e) => setLocalSettings({...localSettings, defaultFormat: e.target.value})}
+              onChange={(e) => setLocalSettings({ ...localSettings, defaultFormat: e.target.value })}
             >
-              {SUPPORTED_FORMATS.map(f => <option key={f} value={f}>{f}</option>)}
+              {SUPPORTED_FORMATS.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
+              ))}
             </select>
           </div>
 
           <div className="form-group">
-            <label>{t('settings.defaultQuality', 'Default Quality')}</label>
-            <select 
+            <label htmlFor="default-quality">{t('settings.defaultQuality')}</label>
+            <select
+              id="default-quality"
               className="input-field select-field"
               value={localSettings.defaultQuality}
-              onChange={(e) => setLocalSettings({...localSettings, defaultQuality: e.target.value})}
+              onChange={(e) => setLocalSettings({ ...localSettings, defaultQuality: e.target.value })}
             >
-              {QUALITY_PRESETS.map(q => <option key={q} value={q}>{q}</option>)}
+              {QUALITY_OPTIONS.map((q) => (
+                <option key={q.value} value={q.value}>
+                  {t(q.labelKey)}
+                </option>
+              ))}
             </select>
           </div>
         </div>
 
         <div className="form-row">
           <div className="form-group">
-            <label>{t('settings.theme', 'Theme')}</label>
+            <label>{t('settings.theme')}</label>
             <div className="segmented-control">
-              {['dark', 'light', 'system'].map(theme => (
-                <div 
-                  key={theme}
-                  className={`segment ${localSettings.theme === theme ? 'active' : ''}`}
-                  onClick={() => setLocalSettings({...localSettings, theme: theme as any})}
+              {THEMES.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  className={`segment ${localSettings.theme === item.value ? 'active' : ''}`}
+                  onClick={() => handleThemeClick(item.value)}
                 >
-                  {theme.charAt(0).toUpperCase() + theme.slice(1)}
-                </div>
+                  {t(item.labelKey)}
+                </button>
               ))}
             </div>
           </div>
 
           <div className="form-group">
-            <label>{t('settings.language', 'Language')}</label>
+            <label>{t('settings.language')}</label>
             <div className="segmented-control">
-              <div 
+              <button
+                type="button"
                 className={`segment ${localSettings.language === 'en' ? 'active' : ''}`}
-                onClick={() => setLocalSettings({...localSettings, language: 'en'})}
+                onClick={() => handleLanguageClick('en')}
               >
-                🇬🇧 EN
-              </div>
-              <div 
+                EN
+              </button>
+              <button
+                type="button"
                 className={`segment ${localSettings.language === 'vi' ? 'active' : ''}`}
-                onClick={() => setLocalSettings({...localSettings, language: 'vi'})}
+                onClick={() => handleLanguageClick('vi')}
               >
-                🇻🇳 VI
-              </div>
+                VI
+              </button>
             </div>
           </div>
         </div>
 
         <div className="form-row">
           <div className="form-group">
-            <label className="toggle-label">
-              <span>{t('settings.autoUpdate', 'Auto-update yt-dlp')}</span>
-              <input 
-                type="checkbox" 
-                className="toggle-switch"
-                checked={localSettings.autoUpdate}
-                onChange={(e) => setLocalSettings({...localSettings, autoUpdate: e.target.checked})}
-              />
-            </label>
-          </div>
-
-          <div className="form-group">
-            <label>{t('settings.concurrent', 'Concurrent Downloads')}</label>
-            <input 
-              type="number" 
-              className="input-field" 
-              min="1" 
+            <label htmlFor="concurrent-downloads">{t('settings.concurrent')}</label>
+            <input
+              id="concurrent-downloads"
+              type="number"
+              className="input-field"
+              min="1"
               max="5"
               value={localSettings.concurrentDownloads}
-              onChange={(e) => setLocalSettings({...localSettings, concurrentDownloads: parseInt(e.target.value) || 1})}
+              onChange={(e) =>
+                setLocalSettings({
+                  ...localSettings,
+                  concurrentDownloads: Math.min(5, Math.max(1, parseInt(e.target.value, 10) || 1)),
+                })
+              }
             />
           </div>
 
           <div className="form-group">
-            <label>{t('settings.maxRetries', 'Max Retries (playlist)')}</label>
-            <input 
-              type="number" 
-              className="input-field" 
-              min="0" 
+            <label htmlFor="max-retries">{t('settings.maxRetries')}</label>
+            <input
+              id="max-retries"
+              type="number"
+              className="input-field"
+              min="0"
               max="20"
-              value={localSettings.maxRetries ?? 5}
-              onChange={(e) => setLocalSettings({...localSettings, maxRetries: Math.max(0, parseInt(e.target.value) || 0)})}
+              value={localSettings.maxRetries}
+              onChange={(e) =>
+                setLocalSettings({
+                  ...localSettings,
+                  maxRetries: Math.min(20, Math.max(0, parseInt(e.target.value, 10) || 0)),
+                })
+              }
             />
           </div>
         </div>
 
-        {!canChooseOutputDir && <CookiesSettings />}
+        <CookiesSettings />
 
         <div className="settings-actions">
           <button className="btn-primary" onClick={handleSave}>
-            {isSaved ? <FiCheck /> : <FiSave />} 
-            {isSaved ? t('common.saved', 'Saved!') : t('common.save', 'Save Changes')}
+            {isSaved ? <FiCheck /> : <FiSave />} {isSaved ? t('common.saved') : t('common.save')}
           </button>
         </div>
       </div>

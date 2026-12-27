@@ -63,6 +63,9 @@
   text-align: center;
   padding: var(--spacing-sm) 0;
   cursor: pointer;
+  border: none;
+  background: transparent;
+  font: inherit;
   border-radius: var(--radius-sm);
   font-weight: 600;
   transition: all var(--transition-fast);

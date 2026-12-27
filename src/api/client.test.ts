@@ -85,7 +85,7 @@ describe('src/api/client', () => {
       'PUT /api/upload/chunk/u-1/1',
       'POST /api/upload/complete/u-1',
     ]);
-    expect(progress.at(-1)).toBe(100);
+    expect(progress[progress.length - 1]).toBe(100);
   });
 
   it('trimAudio posts to /api/trim and resolves on download-finished SSE', async () => {

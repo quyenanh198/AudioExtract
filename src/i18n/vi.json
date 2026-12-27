@@ -1,74 +1,109 @@
 {
   "header": {
     "title": "AudioExtract",
-    "subtitle": "Trích xuất âm thanh từ video chất lượng cao"
+    "subtitle": "Trích xuất âm thanh từ video chất lượng cao",
+    "toggleTheme": "Đổi giao diện"
+  },
+  "nav": {
+    "home": "Trích xuất",
+    "history": "Thư viện",
+    "settings": "Cài đặt"
   },
   "urlInput": {
-    "placeholder": "Dán URL video vào đây...",
-    "paste": "Dán",
+    "dropTitle": "Kéo thả tệp video hoặc âm thanh vào đây",
+    "dropSubtitle": "Hỗ trợ MP4, MOV, MKV, MP3, WAV, FLAC, Opus và hơn thế.",
+    "placeholder": "Hoặc dán link YouTube, Facebook, TikTok...",
+    "paste": "Dán link",
     "invalid": "URL không hợp lệ",
     "fetching": "Đang lấy thông tin...",
-    "uploading": "Đang tải lên...",
+    "uploading": "Đang tải lên {{percent}}%...",
     "browse": "Chọn tệp"
   },
-  "videoInfo": {
-    "duration": "Thời lượng",
-    "uploader": "Người tải lên",
-    "platform": "Nền tảng"
+  "queue": {
+    "title": "Danh sách chờ ({{count}})",
+    "queued": "Chờ",
+    "done": "Xong",
+    "failed": "Lỗi",
+    "localFile": "Tệp tải lên"
   },
-  "formatPicker": {
-    "title": "Định dạng đầu ra",
+  "options": {
+    "title": "Tùy chọn trích xuất",
+    "format": "Định dạng",
     "quality": "Chất lượng",
-    "format": "Định dạng"
+    "estimatedSize": "Dung lượng ước tính: {{size}}",
+    "playlistTrimDisabled": "Không hỗ trợ cắt khi tải playlist."
   },
   "trimmer": {
     "title": "Cắt âm thanh",
-    "start": "Bắt đầu",
-    "end": "Kết thúc",
-    "useFullTrack": "Sử dụng toàn bộ",
+    "start": "Bắt đầu (giây)",
+    "end": "Kết thúc (giây)",
+    "useFullTrack": "Lấy toàn bộ",
     "preview": "Nghe thử"
   },
+  "preview": {
+    "title": "Nghe thử: Âm thanh đã trích xuất",
+    "loop": "Lặp lại",
+    "mute": "Tắt tiếng",
+    "unmute": "Bật tiếng",
+    "speed": "Tốc độ phát"
+  },
   "download": {
-    "start": "Tải xuống",
+    "start": "Trích xuất âm thanh",
     "cancel": "Hủy",
-    "progress": "Tiến trình",
-    "speed": "Tốc độ",
-    "eta": "Còn lại",
-    "completed": "Hoàn thành",
-    "error": "Lỗi",
-    "queue": "Đang chờ"
+    "progress": "Tiến trình trích xuất",
+    "playlistProgress": "Tiến trình Playlist",
+    "retryStatus": "Thử lại {{round}}/{{max}}",
+    "downloadingList": "Đang tải: {{titles}}",
+    "extractingTarget": "Đang xử lý: {{title}}",
+    "processing": "Đang tải... {{percent}}%",
+    "extracting": "Đang tách âm thanh...",
+    "queued": "Đang chờ...",
+    "completed": "Hoàn tất!",
+    "error": "Lỗi!",
+    "meta": "Định dạng: {{format}} • Chất lượng: {{quality}} kbps",
+    "fetchError": "Không thể lấy thông tin: {{error}}"
   },
   "history": {
-    "title": "Lịch sử tải xuống",
-    "empty": "Chưa có lịch sử nào",
-    "openFile": "Mở tệp",
-    "openFolder": "Mở thư mục",
+    "title": "Thư viện",
+    "empty": "Chưa có tệp nào trên máy chủ.",
+    "openFile": "Phát ở tab mới",
     "delete": "Xóa",
     "clear": "Xóa tất cả",
+    "clearConfirm": "Xóa toàn bộ tệp đã hoàn tất trên máy chủ?",
     "download": "Tải về",
     "rename": "Đổi tên",
-    "renamePrompt": "Tên mới"
+    "renamePrompt": "Tên mới",
+    "syncError": "Không thể tải danh sách tệp từ máy chủ: {{error}}"
   },
   "settings": {
     "title": "Cài đặt",
-    "outputDir": "Thư mục lưu trữ",
+    "storageTitle": "Lưu trữ trên máy chủ",
     "defaultFormat": "Định dạng mặc định",
     "defaultQuality": "Chất lượng mặc định",
     "theme": "Giao diện",
     "language": "Ngôn ngữ",
-    "autoUpdate": "Tự động cập nhật",
     "concurrent": "Số lượt tải đồng thời",
     "maxRetries": "Số lần thử lại tối đa (playlist)",
-    "browse": "Duyệt",
-    "serverStorage": "Tệp được giữ trên máy chủ 7 ngày — tải về từ mục Lịch sử."
+    "serverStorage": "Tệp được giữ trên máy chủ {{days}} ngày — tải về từ mục Thư viện.",
+    "qualityBest": "Cao nhất (320 kbps)",
+    "qualityHigh": "Cao (192 kbps)",
+    "qualityStandard": "Tiêu chuẩn (128 kbps)",
+    "qualityLow": "Thấp (64 kbps)",
+    "themeDark": "Tối",
+    "themeLight": "Sáng",
+    "themeSystem": "Hệ thống"
   },
   "common": {
     "loading": "Đang tải...",
     "error": "Lỗi",
     "success": "Thành công",
     "cancel": "Hủy",
-    "save": "Lưu",
+    "save": "Lưu thay đổi",
+    "saved": "Đã lưu!",
+    "clear": "Dọn",
     "close": "Đóng",
+    "search": "Tìm kiếm...",
+    "extract": "Lấy thông tin",
     "newExtraction": "Trích xuất mới"
   },
   "musik": {

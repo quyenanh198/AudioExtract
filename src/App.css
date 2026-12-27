@@ -1,4 +1,4 @@
-/* App Layout Configuration matching Mockup */
+/* App layout & extracted workspace styles */
 
 .app-layout {
   display: flex;
@@ -10,7 +10,6 @@
   overflow: hidden;
 }
 
-/* App Header styling */
 .app-header {
   height: 64px;
   background-color: var(--color-bg-secondary);
@@ -29,6 +28,10 @@
   font-size: 1.25rem;
   font-weight: 700;
   letter-spacing: -0.5px;
+}
+
+.logo-icon {
+  border-radius: 8px;
 }
 
 .logo-pro {
@@ -84,23 +87,7 @@
 .header-right {
   display: flex;
   align-items: center;
-  gap: var(--spacing-xl);
-}
-
-.profile-section {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: 4px 12px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--color-border);
-  border-radius: 9999px;
-  cursor: pointer;
-  transition: background var(--transition-fast);
-}
-
-.profile-section:hover {
-  background: rgba(255, 255, 255, 0.06);
+  gap: var(--spacing-md);
 }
 
 .avatar {
@@ -114,32 +101,9 @@
   align-items: center;
   justify-content: center;
   font-size: 0.85rem;
+  flex-shrink: 0;
 }
 
-.profile-info {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.2;
-}
-
-.profile-name {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
-.profile-plan {
-  font-size: 0.7rem;
-  color: var(--color-text-secondary);
-}
-
-.chevron-icon {
-  color: var(--color-text-secondary);
-  font-size: 0.85rem;
-}
-
-/* App body layout below header */
 .app-body {
   flex: 1;
   display: flex;
@@ -147,15 +111,6 @@
   height: calc(100vh - 64px);
 }
 
-/* Page containers */
-.page-container {
-  flex: 1;
-  display: flex;
-  overflow: hidden;
-  height: 100%;
-}
-
-/* Home / Extraction Page Layout */
 .extract-grid {
   flex: 1;
   display: grid;
@@ -188,10 +143,379 @@
   height: 100%;
 }
 
-/* Shared page styling */
 .page-content-scroll {
   flex: 1;
   overflow-y: auto;
   padding: var(--spacing-xl);
   height: 100%;
+}
+
+/* Error banner */
+.error-banner {
+  color: var(--color-error);
+  padding: var(--spacing-md);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid rgba(244, 63, 94, 0.25);
+  background: rgba(244, 63, 94, 0.06);
+  margin-top: 8px;
+}
+
+/* Queue card */
+.imported-file-card {
+  padding: var(--spacing-md);
+  flex: 1;
+  overflow-y: auto;
+}
+
+.queue-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--spacing-md);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.queue-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.queue-item-row {
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.queue-item-thumb {
+  width: 60px;
+  height: 45px;
+  object-fit: cover;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.queue-item-thumb-placeholder {
+  width: 60px;
+  height: 45px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.queue-item-body {
+  flex: 1;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.queue-item-title {
+  font-weight: 500;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.queue-item-meta {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+  margin-top: 4px;
+}
+
+.queue-item-status {
+  font-size: 0.8rem;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-accent);
+}
+
+.queue-item-status.failed {
+  color: var(--color-error);
+}
+
+.queue-item-error {
+  font-size: 0.75rem;
+  color: var(--color-error);
+  max-width: 38%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Progress cards */
+.extraction-progress-card {
+  padding: var(--spacing-md);
+}
+
+.progress-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--spacing-xs);
+  gap: 8px;
+}
+
+.progress-title {
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.progress-status {
+  color: var(--color-accent);
+  font-size: 0.9rem;
+}
+
+.progress-track {
+  background: rgba(255, 255, 255, 0.06);
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 12px 0;
+}
+
+.progress-fill {
+  background: linear-gradient(90deg, #059669, #10b981);
+  height: 100%;
+  transition: width 0.2s;
+}
+
+.progress-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+}
+
+.progress-footer-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.progress-error {
+  margin-top: 8px;
+  font-size: 0.8rem;
+  color: var(--color-error);
+  white-space: pre-wrap;
+}
+
+.progress-actions {
+  margin-top: 12px;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.progress-download-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  width: auto;
+  padding: 0 16px;
+}
+
+/* Preview player */
+.preview-player-card {
+  padding: var(--spacing-md);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.preview-avatar {
+  background: var(--color-accent-light);
+  color: #34d399;
+}
+
+.preview-info {
+  flex: 1;
+  min-width: 140px;
+}
+
+.preview-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.preview-time {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+  margin-top: 2px;
+}
+
+.preview-play-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.preview-volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 110px;
+}
+
+.preview-volume-slider {
+  width: 64px;
+  height: 4px;
+  accent-color: var(--color-accent);
+}
+
+.preview-loop-btn.active-loop {
+  color: var(--color-accent);
+}
+
+.preview-speed-select {
+  width: 72px;
+  padding: 4px 6px;
+  font-size: 0.8rem;
+}
+
+.preview-download-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
+/* Extraction options sidebar */
+.options-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: var(--spacing-sm);
+  font-size: 1rem;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 10px;
+}
+
+.options-group {
+  margin-bottom: var(--spacing-sm);
+}
+
+.options-label {
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+  display: block;
+  margin-bottom: 8px;
+}
+
+.options-row-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.85rem;
+  margin-bottom: 8px;
+}
+
+.options-quality-value {
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.options-range {
+  width: 100%;
+  accent-color: var(--color-accent);
+}
+
+.options-range-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: var(--color-text-secondary);
+  margin-top: 4px;
+}
+
+.options-checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  color: var(--color-text-secondary);
+}
+
+.options-checkbox-label.checked {
+  color: var(--color-accent);
+}
+
+.options-checkbox-label input {
+  accent-color: var(--color-accent);
+}
+
+.options-trim-grid {
+  display: flex;
+  gap: 12px;
+}
+
+.options-trim-field {
+  flex: 1;
+}
+
+.options-trim-label {
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+  display: block;
+  margin-bottom: 4px;
+}
+
+.options-hint {
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+  margin-top: 6px;
+}
+
+.options-extract-btn {
+  width: 100%;
+  padding: 12px;
+  font-size: 1rem;
+}
+
+.options-estimate {
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 860px) {
+  .extract-grid {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+
+  .left-panel,
+  .right-panel {
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .app-header {
+    padding: 0 var(--spacing-md);
+  }
 }
