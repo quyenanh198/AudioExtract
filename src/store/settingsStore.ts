@@ -1,41 +1,51 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { AppSettings } from '../types';
+import i18n from '../i18n';
+import type { AppSettings } from '../types';
 import { DEFAULT_SETTINGS } from '../utils/constants';
-
-import { backend } from '../platform';
 
 interface SettingsStore {
   settings: AppSettings;
   updateSettings: (updates: Partial<AppSettings>) => void;
   resetSettings: () => void;
-  initSettings: () => Promise<void>;
 }
 
 export const useSettingsStore = create<SettingsStore>()(
   persist(
-    (set, get) => ({
-      settings: DEFAULT_SETTINGS as AppSettings,
-      updateSettings: (updates) => set((state) => ({
-        settings: { ...state.settings, ...updates }
-      })),
-      resetSettings: () => set({ settings: DEFAULT_SETTINGS as AppSettings }),
-      initSettings: async () => {
-        const currentSettings = get().settings;
-        if (!currentSettings.outputDir) {
-          try {
-            const defaultDir = await backend.getDefaultOutputDir();
-            set((state) => ({
-              settings: { ...state.settings, outputDir: defaultDir }
-            }));
-          } catch (error) {
-            console.error('Failed to get default output directory:', error);
-          }
+    (set) => ({
+      settings: { ...DEFAULT_SETTINGS },
+      updateSettings: (updates) => {
+        if (updates.language) {
+          void i18n.changeLanguage(updates.language);
         }
-      }
+        set((state) => ({
+          settings: { ...state.settings, ...updates },
+        }));
+      },
+      resetSettings: () => {
+        void i18n.changeLanguage(DEFAULT_SETTINGS.language);
+        set({ settings: { ...DEFAULT_SETTINGS } });
+      },
     }),
     {
       name: 'audioextract-settings-store',
-    }
-  )
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState as { settings?: Partial<AppSettings> } | undefined)?.settings;
+        const merged: AppSettings = {
+          defaultFormat: persisted?.defaultFormat ?? currentState.settings.defaultFormat,
+          defaultQuality: persisted?.defaultQuality ?? currentState.settings.defaultQuality,
+          theme: persisted?.theme ?? currentState.settings.theme,
+          language: persisted?.language ?? currentState.settings.language,
+          concurrentDownloads: persisted?.concurrentDownloads ?? currentState.settings.concurrentDownloads,
+          maxRetries: persisted?.maxRetries ?? currentState.settings.maxRetries,
+        };
+        return { ...currentState, settings: merged };
+      },
+      onRehydrateStorage: () => (state) => {
+        if (state?.settings.language) {
+          void i18n.changeLanguage(state.settings.language);
+        }
+      },
+    },
+  ),
 );
