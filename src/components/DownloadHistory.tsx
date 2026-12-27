@@ -60,9 +60,13 @@ export const DownloadHistory: React.FC = () => {
     }
   };
 
-  const handleRemove = (id: string, path: string) => {
-    removeFromHistory(id);
-    if (path) api.deleteFile(path).catch((e) => console.error('Failed to delete file:', e));
+  const handleRemove = async (id: string, path: string) => {
+    try {
+      if (path) await api.deleteFile(path);
+      removeFromHistory(id);
+    } catch (e) {
+      window.alert((e as Error).message);
+    }
   };
 
   const handleClearAll = async () => {

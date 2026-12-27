@@ -18,12 +18,19 @@ export default function App() {
   const [currentPage, setCurrentPage] = useState<PageState>('home');
   const theme = useSettingsStore((s) => s.settings.theme);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
+  const [resolvedTheme, setResolvedTheme] = useState<'dark' | 'light'>(() => {
+    if (theme !== 'system') return theme;
+    return typeof window.matchMedia === 'function' && !window.matchMedia('(prefers-color-scheme: dark)').matches
+      ? 'light'
+      : 'dark';
+  });
 
   // Resolve dark / light / system theme and react to OS changes when set to 'system'.
   useEffect(() => {
     const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
     const apply = () => {
-      const resolved = theme === 'system' ? (mq?.matches ? 'dark' : 'light') : theme;
+      const resolved: 'dark' | 'light' = theme === 'system' ? (mq?.matches ? 'dark' : 'light') : theme;
+      setResolvedTheme(resolved);
       document.documentElement.setAttribute('data-theme', resolved);
     };
     apply();
@@ -53,11 +60,7 @@ export default function App() {
     });
   }, []);
 
-  const isLight =
-    theme === 'light' ||
-    (theme === 'system' &&
-      typeof window.matchMedia === 'function' &&
-      !window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const isLight = resolvedTheme === 'light';
 
   return (
     <div className="app-layout">

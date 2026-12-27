@@ -30,10 +30,6 @@ export const SettingsPanel: React.FC = () => {
   const [keepDays, setKeepDays] = useState(7);
 
   useEffect(() => {
-    setLocalSettings(settings);
-  }, [settings]);
-
-  useEffect(() => {
     api
       .serverStatus()
       .then((status) => {

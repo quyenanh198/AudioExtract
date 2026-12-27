@@ -74,8 +74,16 @@ const resolveYtDlpBin = (dataDir, explicitBin) => {
   const systemBin = '/usr/local/bin/yt-dlp';
   const writableBin = path.join(dataDir, 'bin', 'yt-dlp');
   try {
-    if (fs.existsSync(writableBin)) return writableBin;
-    if (fs.existsSync(systemBin)) {
+    const hasSystem = fs.existsSync(systemBin);
+    const hasWritable = fs.existsSync(writableBin);
+    if (hasWritable) {
+      if (hasSystem && fs.statSync(systemBin).mtimeMs > fs.statSync(writableBin).mtimeMs) {
+        fs.copyFileSync(systemBin, writableBin);
+        fs.chmodSync(writableBin, 0o755);
+      }
+      return writableBin;
+    }
+    if (hasSystem) {
       fs.mkdirSync(path.dirname(writableBin), { recursive: true });
       fs.copyFileSync(systemBin, writableBin);
       fs.chmodSync(writableBin, 0o755);
@@ -196,7 +204,17 @@ export function createApp(opts = {}) {
   const clientPings = new Set();
   const emit = (event, payload) => {
     const chunk = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
-    for (const res of clients) res.write(chunk);
+    for (const res of clients) {
+      if (res.writableEnded || res.destroyed) {
+        clients.delete(res);
+        continue;
+      }
+      try {
+        res.write(chunk);
+      } catch {
+        clients.delete(res);
+      }
+    }
   };
 
   app.get('/api/events', (req, res) => {

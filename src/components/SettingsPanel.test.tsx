@@ -31,4 +31,16 @@ describe('SettingsPanel', () => {
     expect(useSettingsStore.getState().settings.language).toBe('en');
     expect(spy).toHaveBeenCalledWith('en');
   });
+
+  it('preserves unsaved form edits when switching language immediately', () => {
+    vi.spyOn(i18n, 'changeLanguage').mockResolvedValue(i18n.t);
+    render(<SettingsPanel />);
+
+    const formatSelect = screen.getByLabelText(/default format|định dạng mặc định/i) as HTMLSelectElement;
+    fireEvent.change(formatSelect, { target: { value: 'FLAC' } });
+    expect(formatSelect.value).toBe('FLAC');
+
+    fireEvent.click(screen.getByRole('button', { name: /EN/ }));
+    expect(formatSelect.value).toBe('FLAC');
+  });
 });
